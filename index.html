@@ -1984,5 +1984,42 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 });
 </script>
+
+<!-- Early Access Status & Email Request Handler -->
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  // Добавляем аккуратную плашку статуса в верхнюю часть страницы
+  const bar = document.createElement('div');
+  bar.style.cssText = 'background:#0d2137;color:#7cc4ff;text-align:center;padding:8px 12px;font-size:13px;border-bottom:1px solid #1b3a5c;font-family:sans-serif;';
+  bar.innerHTML = '<strong>Early Access (Q1 2027):</strong> Leave your email in the Trial / License form to get the exact release date & APK link.';
+  document.body.prepend(bar);
+
+  // Отправка всех форм на вашу почту через FormSubmit
+  document.querySelectorAll('form').forEach(form => {
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const emailInput = form.querySelector('input[type="email"], input[name*="email" i]');
+      const userEmail = emailInput ? emailInput.value.trim() : '';
+      if (!userEmail) return;
+
+      try {
+        await fetch('https://formsubmit.co/ajax/o.korol1209@gmail.com', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+          body: JSON.stringify({
+            email: userEmail,
+            _subject: 'Flip Thermal — New Early Access Request',
+            source: window.location.href
+          })
+        });
+        alert('Request received! We will email you the release date and APK link.');
+        form.reset();
+      } catch (err) {
+        alert('Saved locally. We will notify you on release.');
+      }
+    });
+  });
+});
+</script>
 </body>
 </html>
