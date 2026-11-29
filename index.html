@@ -1959,5 +1959,30 @@
       animate();
     });
   </script>
+
+<!-- Private Analytics & Click Tracker -->
+<script data-goatcounter="https://flip-thermal.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script>
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  document.querySelectorAll('button, a').forEach(el => {
+    if (el.textContent && el.textContent.includes('Analytics')) {
+      el.style.display = 'none';
+    }
+  });
+
+  document.addEventListener('click', (e) => {
+    const target = e.target.closest('button, a, [data-usecase], [data-track]');
+    if (!target || !window.goatcounter || !window.goatcounter.count) return;
+    const label = (target.getAttribute('data-track') || target.innerText || target.id || 'click')
+      .replace(/\s+/g, ' ').trim().slice(0, 40);
+    if (!label) return;
+    window.goatcounter.count({
+      path: 'click/' + label.toLowerCase().replace(/[^a-z0-9а-яё]+/gi, '-'),
+      title: 'Click: ' + label,
+      event: true
+    });
+  });
+});
+</script>
 </body>
 </html>
