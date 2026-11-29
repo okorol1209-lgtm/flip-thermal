@@ -1,0 +1,1963 @@
+<!DOCTYPE html>
+<html lang="en" class="dark scroll-smooth">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FLIP — Autonomous Thermal Watchdog for CAT S62 Pro</title>
+  <meta name="description" content="Turn your CAT S62 Pro into an autonomous thermal guard. Periodic deep-sleep scanning, true FLIR Lepton 3.5 radiometric hotspot lock, and instant offline SMS alerts." />
+
+  <!-- Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            obsidian: '#030F1C',
+            slatecard: '#081629',
+            slateborder: '#162B47',
+            electric: '#4DA2FF',
+            electricGlow: '#2B7DE9',
+            muted: '#94A3B8',
+          },
+          boxShadow: {
+            glow: '0 0 40px -10px rgba(77, 162, 255, 0.35)',
+            thermal: '0 0 50px -12px rgba(237, 105, 37, 0.35)',
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    :root {
+      color-scheme: dark;
+    }
+
+    body {
+      background-color: #030F1C;
+      color: #F8FAFC;
+      font-family: 'Inter', system-ui, sans-serif;
+      overflow-x: hidden;
+    }
+
+    /* Subtle Sui-inspired technical grid backdrop */
+    .bg-tech-grid {
+      background-image:
+        linear-gradient(to right, rgba(77, 162, 255, 0.045) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(77, 162, 255, 0.045) 1px, transparent 1px);
+      background-size: 48px 48px;
+    }
+
+    /* Hero radial ambient glow */
+    .hero-glow {
+      background:
+        radial-gradient(60% 50% at 75% 25%, rgba(77, 162, 255, 0.14) 0%, rgba(3, 15, 28, 0) 70%),
+        radial-gradient(45% 40% at 20% 15%, rgba(120, 28, 109, 0.12) 0%, rgba(3, 15, 28, 0) 70%);
+    }
+
+    /* FLIR Ironbow gradient bar */
+    .ironbow-gradient {
+      background: linear-gradient(90deg, #140B34 0%, #781C6D 32%, #ED6925 70%, #FCFFA4 100%);
+    }
+
+    .ironbow-gradient-vertical {
+      background: linear-gradient(0deg, #140B34 0%, #420A68 22%, #781C6D 45%, #ED6925 75%, #FCFFA4 100%);
+    }
+
+    /* Custom range slider */
+    input[type="range"].thermal-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      height: 6px;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #162B47 0%, #4DA2FF 45%, #ED6925 80%, #FCFFA4 100%);
+      outline: none;
+    }
+
+    input[type="range"].thermal-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: #FFFFFF;
+      border: 3px solid #4DA2FF;
+      box-shadow: 0 0 12px rgba(77, 162, 255, 0.7);
+      cursor: pointer;
+      transition: transform 0.15s ease;
+    }
+
+    input[type="range"].thermal-slider::-webkit-slider-thumb:hover {
+      transform: scale(1.12);
+    }
+
+    input[type="range"].thermal-slider::-moz-range-thumb {
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: #FFFFFF;
+      border: 3px solid #4DA2FF;
+      box-shadow: 0 0 12px rgba(77, 162, 255, 0.7);
+      cursor: pointer;
+    }
+
+    /* Smooth pulse for alert states */
+    @keyframes alertPulse {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(237, 105, 37, 0.55); }
+      50% { box-shadow: 0 0 0 10px rgba(237, 105, 37, 0); }
+    }
+
+    .animate-alert-pulse {
+      animation: alertPulse 1.6s infinite;
+    }
+
+    @keyframes smsSlideIn {
+      0% { opacity: 0; transform: translateY(10px) scale(0.98); }
+      100% { opacity: 1; transform: translateY(0) scale(1); }
+    }
+
+    .sms-animate {
+      animation: smsSlideIn 0.32s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
+    /* Custom subtle scrollbar */
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #030F1C;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #162B47;
+      border-radius: 4px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #25456E;
+    }
+  </style>
+</head>
+<body class="bg-obsidian text-slate-100 antialiased selection:bg-electric/30 selection:text-white">
+
+  <!-- ==================== TOP NAVIGATION BAR ==================== -->
+  <header class="sticky top-0 z-40 w-full border-b border-slateborder/80 bg-obsidian/80 backdrop-blur-xl">
+    <div class="mx-auto flex max-w-7xl items-center justify-between px-4 py-3.5 sm:px-6 lg:px-8">
+      <!-- Brand Logo -->
+      <a href="#" class="group flex items-center gap-2.5 focus:outline-none">
+        <div class="relative flex h-9 w-9 items-center justify-center rounded-xl border border-electric/40 bg-slatecard shadow-glow transition group-hover:border-electric">
+          <!-- Thermal Crosshair SVG Icon -->
+          <svg class="h-5 w-5 text-electric" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="7" class="opacity-80"></circle>
+            <circle cx="12" cy="12" r="2.2" fill="#ED6925" stroke="#FCFFA4" stroke-width="1.2"></circle>
+            <line x1="12" y1="2" x2="12" y2="5"></line>
+            <line x1="12" y1="19" x2="12" y2="22"></line>
+            <line x1="2" y1="12" x2="5" y2="12"></line>
+            <line x1="19" y1="12" x2="22" y2="12"></line>
+          </svg>
+        </div>
+        <div class="flex flex-col">
+          <span class="text-lg font-extrabold tracking-tight text-white leading-none">FLIP</span>
+          <span class="font-mono text-[10px] font-medium tracking-widest text-electric/90 uppercase">Thermal Guard</span>
+        </div>
+      </a>
+
+      <!-- Desktop Navigation Links -->
+      <nav class="hidden md:flex items-center gap-7 text-sm font-medium text-muted">
+        <a href="#how-it-works" class="transition hover:text-white">How It Works</a>
+        <a href="#live-demo" class="transition hover:text-white">Live Demo</a>
+        <a href="#use-cases" class="transition hover:text-white">Use Cases</a>
+        <a href="#pricing" class="transition hover:text-white">Pricing</a>
+      </nav>
+
+      <!-- Right Actions: Analytics Badge + Primary CTA -->
+      <div class="flex items-center gap-2.5 sm:gap-3">
+        <!-- Owner Analytics Trigger Button with Live View Counter -->
+        <button
+          id="open-analytics-btn"
+          type="button"
+          class="flex items-center gap-2 rounded-xl border border-slateborder bg-slatecard/90 px-3 py-2 text-xs font-medium text-slate-300 transition hover:border-electric/50 hover:text-white"
+          title="Open Owner Telemetry Dashboard"
+        >
+          <span class="relative flex h-2 w-2">
+            <span class="absolute inline-flex h-full w-full animate-ping rounded-full bg-electric opacity-75"></span>
+            <span class="relative inline-flex h-2 w-2 rounded-full bg-electric"></span>
+          </span>
+          <span class="hidden sm:inline">Analytics</span>
+          <span id="nav-view-count" class="rounded-md bg-obsidian px-1.5 py-0.5 font-mono text-[11px] font-semibold text-electric border border-slateborder">1</span>
+        </button>
+
+        <!-- Primary CTA -->
+        <button
+          type="button"
+          data-open-modal="trial"
+          data-track="nav_trial_cta"
+          class="rounded-xl bg-electric px-4 py-2 text-xs sm:text-sm font-semibold text-obsidian shadow-glow transition hover:bg-[#6cb4ff] active:scale-[0.98]"
+        >
+          Get Trial APK
+        </button>
+
+        <!-- Mobile Menu Toggle -->
+        <button
+          id="mobile-menu-btn"
+          type="button"
+          class="inline-flex md:hidden items-center justify-center rounded-xl border border-slateborder bg-slatecard p-2 text-slate-300 hover:text-white"
+          aria-label="Toggle menu"
+        >
+          <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16" />
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- Mobile Dropdown Navigation -->
+    <div id="mobile-menu" class="hidden border-t border-slateborder bg-obsidian/95 px-4 py-3 md:hidden">
+      <div class="flex flex-col space-y-2 text-sm font-medium text-slate-300">
+        <a href="#how-it-works" class="rounded-lg px-3 py-2 hover:bg-slatecard hover:text-white">How It Works</a>
+        <a href="#live-demo" class="rounded-lg px-3 py-2 hover:bg-slatecard hover:text-white">Live Demo</a>
+        <a href="#use-cases" class="rounded-lg px-3 py-2 hover:bg-slatecard hover:text-white">Use Cases</a>
+        <a href="#pricing" class="rounded-lg px-3 py-2 hover:bg-slatecard hover:text-white">Pricing</a>
+      </div>
+    </div>
+  </header>
+
+  <!-- ==================== HERO SECTION + LIVE THERMAL SIMULATOR ==================== -->
+  <main class="relative bg-tech-grid hero-glow">
+    <section id="live-demo" class="mx-auto max-w-7xl px-4 pt-12 pb-16 sm:px-6 sm:pt-16 lg:px-8 lg:pt-20 lg:pb-24">
+      <div class="grid grid-cols-1 items-start gap-12 lg:grid-cols-12 lg:gap-10">
+
+        <!-- LEFT COLUMN: Value Proposition & CTAs -->
+        <div class="lg:col-span-5 flex flex-col justify-center lg:pt-4">
+          <!-- Hardware Badge -->
+          <div class="mb-6 inline-flex w-fit items-center gap-2 rounded-full border border-electric/30 bg-electric/10 px-3.5 py-1.5">
+            <span class="h-2 w-2 rounded-full bg-electric"></span>
+            <span class="font-mono text-[11px] font-semibold tracking-wider text-electric uppercase">
+              Built for CAT S62 Pro • FLIR Lepton 3.5
+            </span>
+          </div>
+
+          <!-- Display Headline -->
+          <h1 class="text-4xl font-extrabold tracking-tight text-white sm:text-5xl lg:text-[52px] lg:leading-[1.08]">
+            Turn Your CAT S62 Pro Into an
+            <span class="bg-gradient-to-r from-white via-[#93C5FD] to-electric bg-clip-text text-transparent">
+              Autonomous Thermal Guard.
+            </span>
+          </h1>
+
+          <!-- Subheadline -->
+          <p class="mt-5 text-base leading-relaxed text-muted sm:text-lg">
+            Periodic deep-sleep scanning, true radiometric hotspot lock, and instant offline SMS alerts. Zero cloud. Zero monthly subscriptions.
+          </p>
+
+          <!-- Dual CTA Buttons -->
+          <div class="mt-8 flex flex-col gap-3.5 sm:flex-row sm:items-center">
+            <button
+              type="button"
+              data-open-modal="trial"
+              data-track="hero_trial_cta"
+              class="inline-flex items-center justify-center gap-2 rounded-xl bg-electric px-6 py-3.5 text-sm font-bold text-obsidian shadow-glow transition hover:bg-[#6db4ff] active:scale-[0.98]"
+            >
+              <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5m0 0l5-5m-5 5V3" />
+              </svg>
+              Download Free Trial
+            </button>
+
+            <button
+              type="button"
+              data-open-modal="buy"
+              data-track="hero_buy_cta"
+              class="inline-flex items-center justify-center gap-2 rounded-xl border border-slateborder bg-slatecard/80 px-6 py-3.5 text-sm font-semibold text-white transition hover:border-electric/60 hover:bg-slatecard active:scale-[0.98]"
+            >
+              Buy Lifetime License — $19
+              <svg class="h-4 w-4 text-electric" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M13 7l5 5m0 0l-5 5m5-5H6" />
+              </svg>
+            </button>
+          </div>
+
+          <!-- Compact Spec Strip -->
+          <div class="mt-8 grid grid-cols-1 gap-2.5 border-t border-slateborder/80 pt-6 sm:grid-cols-3">
+            <div class="flex items-center gap-2 text-xs font-medium text-slate-300">
+              <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-electric/10 text-electric">
+                <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z" />
+                </svg>
+              </span>
+              100% Offline SMS
+            </div>
+            <div class="flex items-center gap-2 text-xs font-medium text-slate-300">
+              <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-electric/10 text-electric">
+                <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
+                </svg>
+              </span>
+              Deep-Sleep Battery Engine
+            </div>
+            <div class="flex items-center gap-2 text-xs font-medium text-slate-300">
+              <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-electric/10 text-electric">
+                <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                </svg>
+              </span>
+              One-Time Purchase
+            </div>
+          </div>
+        </div>
+
+        <!-- RIGHT COLUMN: Interactive Thermal Watchdog Simulator -->
+        <div class="lg:col-span-7">
+          <div id="simulator-card" class="relative overflow-hidden rounded-2xl border border-slateborder bg-slatecard/95 p-4 sm:p-5 shadow-2xl transition-colors duration-300">
+            <!-- Top Telemetry Header -->
+            <div class="mb-3.5 flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center gap-2.5">
+                <span id="cycle-dot" class="h-2.5 w-2.5 rounded-full bg-emerald-400"></span>
+                <span class="font-mono text-xs font-semibold uppercase tracking-wider text-white">
+                  FLIR LEPTON 3.5 • 160×120 RADIOMETRIC
+                </span>
+              </div>
+              <div class="flex items-center gap-2">
+                <button
+                  id="toggle-sleep-btn"
+                  type="button"
+                  class="rounded-lg border border-slateborder bg-obsidian px-2.5 py-1 font-mono text-[11px] font-medium text-slate-300 transition hover:border-electric/60 hover:text-white"
+                >
+                  MODE: <span id="cycle-status-label" class="text-emerald-400 font-bold">ACTIVE SCAN</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Live Thermal Canvas Container -->
+            <div id="canvas-wrapper" class="relative w-full overflow-hidden rounded-xl border border-slateborder bg-[#0A051A] aspect-[16/10] select-none cursor-crosshair">
+              <canvas id="thermal-canvas" class="block h-full w-full"></canvas>
+
+              <!-- Deep Sleep Overlay (shown when user tests deep-sleep cycle) -->
+              <div id="deep-sleep-overlay" class="pointer-events-none absolute inset-0 hidden flex-col items-center justify-center bg-obsidian/85 backdrop-blur-sm text-center p-4">
+                <div class="mb-2 flex h-12 w-12 items-center justify-center rounded-full border border-electric/40 bg-electric/10 text-electric">
+                  <svg class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z" />
+                  </svg>
+                </div>
+                <p class="font-mono text-sm font-bold text-white tracking-wider">DEEP SLEEP — CPU &amp; SENSOR SUSPENDED</p>
+                <p class="mt-1 font-mono text-xs text-muted">Next scheduled AlarmManager wake in <span id="sleep-countdown" class="text-electric font-semibold">4s</span> • Draw: 0.4% / hr</p>
+              </div>
+
+              <!-- Top-Left Live HUD Tag -->
+              <div class="pointer-events-none absolute top-3 left-3 flex flex-col gap-1">
+                <div class="rounded-lg bg-obsidian/75 px-2.5 py-1 backdrop-blur-md border border-white/10">
+                  <span class="font-mono text-[11px] text-slate-300">PANEL: <strong class="text-white">MAIN BREAKER B2</strong></span>
+                </div>
+              </div>
+
+              <!-- Bottom-Left Live Hotspot Readout -->
+              <div class="pointer-events-none absolute bottom-3 left-3 flex flex-wrap items-center gap-2">
+                <div id="hotspot-badge" class="rounded-lg bg-obsidian/80 px-2.5 py-1.5 backdrop-blur-md border border-orange-500/40 font-mono text-xs">
+                  <span class="text-slate-400">MAX:</span>
+                  <span id="live-max-temp" class="ml-1 font-bold text-[#FCFFA4]">61.8°C</span>
+                  <span id="live-max-coords" class="ml-2 text-[11px] text-slate-400">X:94 Y:58</span>
+                </div>
+                <div id="probe-badge" class="hidden rounded-lg bg-obsidian/80 px-2.5 py-1.5 backdrop-blur-md border border-electric/50 font-mono text-xs">
+                  <span class="text-electric">PROBE:</span>
+                  <span id="live-probe-temp" class="ml-1 font-bold text-white">34.2°C</span>
+                </div>
+              </div>
+
+              <!-- Right Vertical Ironbow Color Scale -->
+              <div class="pointer-events-none absolute top-3 right-3 bottom-3 flex flex-col items-center justify-between rounded-lg bg-obsidian/70 px-1.5 py-2 backdrop-blur-md border border-white/10">
+                <span class="font-mono text-[10px] font-semibold text-[#FCFFA4]">115°</span>
+                <div class="my-1.5 h-full w-2 rounded-full ironbow-gradient-vertical"></div>
+                <span class="font-mono text-[10px] font-semibold text-slate-400">20°</span>
+              </div>
+            </div>
+
+            <!-- Hint Caption -->
+            <div class="mt-2 flex items-center justify-between text-[11px] text-muted">
+              <span>Hover or tap anywhere on the thermal feed to inspect pixel temperature.</span>
+              <span class="font-mono hidden sm:inline text-slate-400">Emissivity: 0.95</span>
+            </div>
+
+            <!-- Interactive Controls Bar -->
+            <div class="mt-4 grid grid-cols-1 gap-3.5 rounded-xl border border-slateborder bg-obsidian/80 p-3.5 sm:grid-cols-12 sm:items-center">
+              <!-- Threshold Slider -->
+              <div class="sm:col-span-7">
+                <div class="mb-1.5 flex items-center justify-between">
+                  <label for="threshold-slider" class="text-xs font-semibold text-slate-200">
+                    Alarm Threshold
+                  </label>
+                  <span class="rounded-md bg-slatecard px-2 py-0.5 font-mono text-xs font-bold text-electric border border-slateborder">
+                    <span id="threshold-value">75</span>°C
+                  </span>
+                </div>
+                <input
+                  id="threshold-slider"
+                  type="range"
+                  min="45"
+                  max="110"
+                  value="75"
+                  step="1"
+                  class="thermal-slider w-full"
+                />
+                <div class="mt-1 flex justify-between font-mono text-[10px] text-slate-500">
+                  <span>45°C</span>
+                  <span>75°C</span>
+                  <span>110°C</span>
+                </div>
+              </div>
+
+              <!-- Simulate Overheat Spike Button -->
+              <div class="sm:col-span-5 flex flex-col gap-2">
+                <button
+                  id="simulate-spike-btn"
+                  type="button"
+                  data-track="sim_overheat_btn"
+                  class="w-full rounded-xl bg-gradient-to-r from-[#ED6925] to-[#D9480F] px-4 py-2.5 text-xs sm:text-sm font-bold text-white shadow-thermal transition hover:brightness-110 active:scale-[0.98]"
+                >
+                  🔥 Simulate Overheat Spike
+                </button>
+              </div>
+            </div>
+
+            <!-- Alert Pipeline Sequence & Animated SMS Presentation Card -->
+            <div class="mt-4 rounded-xl border border-slateborder bg-obsidian/90 p-3.5">
+              <!-- 3-Step Alert Sequence -->
+              <div class="mb-3 grid grid-cols-3 gap-2 text-center font-mono text-[10px] sm:text-[11px]">
+                <div id="step-wake" class="flex items-center justify-center gap-1.5 rounded-lg border border-slateborder bg-slatecard/70 py-1.5 px-2 text-slate-400 transition-all">
+                  <span class="h-1.5 w-1.5 rounded-full bg-slate-500"></span>
+                  1. Sensor Wake
+                </div>
+                <div id="step-lock" class="flex items-center justify-center gap-1.5 rounded-lg border border-slateborder bg-slatecard/70 py-1.5 px-2 text-slate-400 transition-all">
+                  <span class="h-1.5 w-1.5 rounded-full bg-slate-500"></span>
+                  2. Hotspot Lock
+                </div>
+                <div id="step-sms" class="flex items-center justify-center gap-1.5 rounded-lg border border-slateborder bg-slatecard/70 py-1.5 px-2 text-slate-400 transition-all">
+                  <span class="h-1.5 w-1.5 rounded-full bg-slate-500"></span>
+                  3. SMS Sent
+                </div>
+              </div>
+
+              <!-- Standby vs Triggered SMS Card -->
+              <div id="sms-standby" class="flex items-center justify-between rounded-xl border border-dashed border-slateborder bg-slatecard/40 px-3.5 py-3 text-xs text-muted">
+                <div class="flex items-center gap-2.5">
+                  <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-emerald-500/10 text-emerald-400">
+                    <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
+                    </svg>
+                  </span>
+                  <span>
+                    <strong class="text-slate-200">Nominal Temperature.</strong> Click <span class="text-[#ED6925] font-semibold">Simulate Overheat Spike</span> or lower the threshold to test offline SMS dispatch.
+                  </span>
+                </div>
+              </div>
+
+              <!-- Incoming SMS Notification Card (Revealed on Alert) -->
+              <div id="sms-alert-card" class="hidden sms-animate rounded-xl border border-[#ED6925]/60 bg-gradient-to-br from-[#1C1221] via-slatecard to-obsidian p-3.5 shadow-thermal">
+                <div class="mb-1.5 flex items-center justify-between">
+                  <div class="flex items-center gap-2">
+                    <span class="flex h-6 w-6 items-center justify-center rounded-md bg-[#ED6925] text-white">
+                      <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M8 10h.01M12 10h.01M16 10h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" />
+                      </svg>
+                    </span>
+                    <span class="text-xs font-bold text-white">MESSAGES • OFFLINE SMS</span>
+                  </div>
+                  <span class="font-mono text-[10px] font-semibold text-[#FCFFA4]">JUST NOW</span>
+                </div>
+                <p id="sms-payload-text" class="font-mono text-xs leading-relaxed text-slate-200">
+                  [FLIP ALERT] Overheat detected: 89.4°C (Limit: 75°C) at Sector B2. Device: CAT S62 Pro. Battery: 92%.
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== BENTO FEATURE GRID ==================== -->
+    <section id="how-it-works" class="border-t border-slateborder/70 py-16 sm:py-24">
+      <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+        <div class="max-w-2xl">
+          <span class="font-mono text-xs font-semibold uppercase tracking-widest text-electric">Architecture</span>
+          <h2 class="mt-2 text-3xl font-extrabold tracking-tight text-white sm:text-4xl">
+            Engineered for Zero-Maintenance Autonomy
+          </h2>
+          <p class="mt-3 text-base text-muted">
+            Purpose-built for the CAT S62 Pro hardware stack. Click any capability below to inspect how Flip operates unattended for days.
+          </p>
+        </div>
+
+        <!-- 4 Sui-style Bento Cards -->
+        <div class="mt-10 grid grid-cols-1 gap-5 md:grid-cols-2">
+          <!-- Card 1 -->
+          <div
+            role="button"
+            tabindex="0"
+            data-track="feature_deep_sleep"
+            class="feature-card group relative overflow-hidden rounded-2xl border border-slateborder bg-slatecard/90 p-6 sm:p-7 transition duration-200 hover:border-electric/60 hover:bg-[#0B1D36] cursor-pointer"
+          >
+            <div class="mb-5 flex items-center justify-between">
+              <div class="flex h-12 w-12 items-center justify-center rounded-xl border border-electric/30 bg-electric/10 text-electric">
+                <svg class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z" />
+                </svg>
+              </div>
+              <span class="font-mono text-[11px] font-semibold text-slate-400 group-hover:text-electric transition">01 / POWER</span>
+            </div>
+            <h3 class="text-xl font-bold text-white">Deep-Sleep Watchdog Cycle</h3>
+            <p class="mt-2.5 text-sm leading-relaxed text-muted">
+              Wakes strictly on your chosen interval, warms up the Lepton 3.5 shutter for a single clean radiometric frame, evaluates thresholds, and drops back into Android Doze deep sleep for multi-day battery life.
+            </p>
+            <div class="mt-5 flex items-center gap-2 font-mono text-xs text-electric/90">
+              <span>WakeWindow: ~4.5s</span>
+              <span class="text-slateborder">•</span>
+              <span>Interval: 1m – 60m</span>
+            </div>
+          </div>
+
+          <!-- Card 2 -->
+          <div
+            role="button"
+            tabindex="0"
+            data-track="feature_radiometric"
+            class="feature-card group relative overflow-hidden rounded-2xl border border-slateborder bg-slatecard/90 p-6 sm:p-7 transition duration-200 hover:border-electric/60 hover:bg-[#0B1D36] cursor-pointer"
+          >
+            <div class="mb-5 flex items-center justify-between">
+              <div class="flex h-12 w-12 items-center justify-center rounded-xl border border-[#ED6925]/40 bg-[#ED6925]/10 text-[#ED6925]">
+                <svg class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+                  <circle cx="12" cy="12" r="8"></circle>
+                  <circle cx="12" cy="12" r="2.5"></circle>
+                  <path d="M12 2v3M12 19v3M2 12h3M19 12h3"></path>
+                </svg>
+              </div>
+              <span class="font-mono text-[11px] font-semibold text-slate-400 group-hover:text-electric transition">02 / PRECISION</span>
+            </div>
+            <h3 class="text-xl font-bold text-white">True Radiometric Hotspot Tracking</h3>
+            <p class="mt-2.5 text-sm leading-relaxed text-muted">
+              Reads raw 14-bit FLIR Lepton 3.5 thermal Kelvin data per pixel across the full 160×120 array — never unreliable RGB color-palette approximations. Automatically locks onto the true hottest point.
+            </p>
+            <div class="mt-5 flex items-center gap-2 font-mono text-xs text-[#FCFFA4]/90">
+              <span>19,200 Thermal Pixels</span>
+              <span class="text-slateborder">•</span>
+              <span>±3°C Radiometric</span>
+            </div>
+          </div>
+
+          <!-- Card 3 -->
+          <div
+            role="button"
+            tabindex="0"
+            data-track="feature_offline_sms"
+            class="feature-card group relative overflow-hidden rounded-2xl border border-slateborder bg-slatecard/90 p-6 sm:p-7 transition duration-200 hover:border-electric/60 hover:bg-[#0B1D36] cursor-pointer"
+          >
+            <div class="mb-5 flex items-center justify-between">
+              <div class="flex h-12 w-12 items-center justify-center rounded-xl border border-emerald-400/30 bg-emerald-400/10 text-emerald-400">
+                <svg class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z" />
+                </svg>
+              </div>
+              <span class="font-mono text-[11px] font-semibold text-slate-400 group-hover:text-electric transition">03 / COMMS</span>
+            </div>
+            <h3 class="text-xl font-bold text-white">Offline SMS Dispatch</h3>
+            <p class="mt-2.5 text-sm leading-relaxed text-muted">
+              No Wi-Fi router, no cloud servers, no API keys, and no recurring SaaS fees. Insert any basic prepaid SIM card and Flip dispatches critical temperature &amp; battery alerts straight to your main phone via SMS.
+            </p>
+            <div class="mt-5 flex items-center gap-2 font-mono text-xs text-emerald-400/90">
+              <span>Works in 1-Bar Zones</span>
+              <span class="text-slateborder">•</span>
+              <span>Zero Cloud Dependency</span>
+            </div>
+          </div>
+
+          <!-- Card 4 -->
+          <div
+            role="button"
+            tabindex="0"
+            data-track="feature_repurpose"
+            class="feature-card group relative overflow-hidden rounded-2xl border border-slateborder bg-slatecard/90 p-6 sm:p-7 transition duration-200 hover:border-electric/60 hover:bg-[#0B1D36] cursor-pointer"
+          >
+            <div class="mb-5 flex items-center justify-between">
+              <div class="flex h-12 w-12 items-center justify-center rounded-xl border border-purple-400/30 bg-purple-400/10 text-purple-300">
+                <svg class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M12 18h.01M8 21h8a2 2 0 002-2V5a2 2 0 00-2-2H8a2 2 0 00-2 2v14a2 2 0 002 2z" />
+                </svg>
+              </div>
+              <span class="font-mono text-[11px] font-semibold text-slate-400 group-hover:text-electric transition">04 / HARDWARE</span>
+            </div>
+            <h3 class="text-xl font-bold text-white">Repurpose Idle Hardware</h3>
+            <p class="mt-2.5 text-sm leading-relaxed text-muted">
+              Dedicated industrial thermal monitoring cameras cost $1,500+. Put a retired or spare CAT S62 Pro on a cheap magnetic tripod and give it a 24/7 preventative fire &amp; overheat watch job in under 3 minutes.
+            </p>
+            <div class="mt-5 flex items-center gap-2 font-mono text-xs text-purple-300/90">
+              <span>IP68 Rugged Chassis</span>
+              <span class="text-slateborder">•</span>
+              <span>3-Minute Setup</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== INTERACTIVE USE-CASE SELECTOR ==================== -->
+    <section id="use-cases" class="border-t border-slateborder/70 bg-slatecard/30 py-16 sm:py-24">
+      <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+        <div class="flex flex-col justify-between gap-4 md:flex-row md:items-end">
+          <div class="max-w-2xl">
+            <span class="font-mono text-xs font-semibold uppercase tracking-widest text-electric">Deployment Profiles</span>
+            <h2 class="mt-2 text-3xl font-extrabold tracking-tight text-white sm:text-4xl">
+              Where Flip Stands Watch
+            </h2>
+            <p class="mt-3 text-base text-muted">
+              Select your target environment to preview the recommended watchdog configuration and alert payload.
+            </p>
+          </div>
+        </div>
+
+        <!-- 4 Clickable Niche Cards -->
+        <div class="mt-10 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <button
+            type="button"
+            data-usecase="electrical"
+            data-track="usecase_electrical"
+            class="usecase-btn text-left rounded-2xl border border-electric bg-slatecard p-5 shadow-glow transition hover:border-electric"
+          >
+            <div class="mb-3 flex h-10 w-10 items-center justify-center rounded-xl bg-electric/15 text-electric">
+              <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
+              </svg>
+            </div>
+            <h3 class="text-base font-bold text-white">Electrical Panels &amp; Breakers</h3>
+            <p class="mt-1.5 text-xs leading-relaxed text-muted">Catch loose lugs, arcing busbars, and overloaded circuits before they melt.</p>
+          </button>
+
+          <button
+            type="button"
+            data-usecase="workshop"
+            data-track="usecase_workshop"
+            class="usecase-btn text-left rounded-2xl border border-slateborder bg-slatecard/70 p-5 transition hover:border-electric/60 hover:bg-slatecard"
+          >
+            <div class="mb-3 flex h-10 w-10 items-center justify-center rounded-xl bg-[#ED6925]/15 text-[#ED6925]">
+              <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M17.657 18.657A8 8 0 016.343 7.343S7 9 9 10c0-2 .5-5 2.986-7C14 5 16.09 5.777 17.656 7.343A7.975 7.975 0 0120 13a7.975 7.975 0 01-2.343 5.657z" />
+              </svg>
+            </div>
+            <h3 class="text-base font-bold text-white">Workshops, Garages &amp; Heaters</h3>
+            <p class="mt-1.5 text-xs leading-relaxed text-muted">Monitor space heaters, 3D printers, kilns, and battery chargers overnight.</p>
+          </button>
+
+          <button
+            type="button"
+            data-usecase="solar"
+            data-track="usecase_solar"
+            class="usecase-btn text-left rounded-2xl border border-slateborder bg-slatecard/70 p-5 transition hover:border-electric/60 hover:bg-slatecard"
+          >
+            <div class="mb-3 flex h-10 w-10 items-center justify-center rounded-xl bg-amber-400/15 text-amber-300">
+              <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z" />
+              </svg>
+            </div>
+            <h3 class="text-base font-bold text-white">Solar Inverters &amp; Battery Banks</h3>
+            <p class="mt-1.5 text-xs leading-relaxed text-muted">Detect LiFePO4 cell thermal runaway and MPPT charge controller spikes early.</p>
+          </button>
+
+          <button
+            type="button"
+            data-usecase="cabin"
+            data-track="usecase_cabin"
+            class="usecase-btn text-left rounded-2xl border border-slateborder bg-slatecard/70 p-5 transition hover:border-electric/60 hover:bg-slatecard"
+          >
+            <div class="mb-3 flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-400/15 text-emerald-400">
+              <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" />
+              </svg>
+            </div>
+            <h3 class="text-base font-bold text-white">Remote Cabins &amp; Equipment Sheds</h3>
+            <p class="mt-1.5 text-xs leading-relaxed text-muted">Watch off-grid generators, well pumps, and stove flues without internet.</p>
+          </button>
+        </div>
+
+        <!-- Dynamic Setup Preview Panel -->
+        <div class="mt-6 rounded-2xl border border-slateborder bg-obsidian/90 p-6 sm:p-7">
+          <div class="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-center">
+            <div class="lg:col-span-5">
+              <div class="inline-flex items-center gap-2 rounded-full bg-electric/10 px-3 py-1 font-mono text-[11px] font-semibold text-electric">
+                RECOMMENDED PROFILE
+              </div>
+              <h3 id="uc-title" class="mt-2.5 text-xl font-bold text-white">Electrical Panels &amp; Breakers</h3>
+              <p id="uc-note" class="mt-1.5 text-sm text-muted">
+                Mount the CAT S62 Pro 0.8m–1.2m facing the open breaker cover or IR inspection window.
+              </p>
+
+              <div class="mt-5 grid grid-cols-2 gap-3">
+                <div class="rounded-xl border border-slateborder bg-slatecard p-3">
+                  <div class="font-mono text-[10px] uppercase text-slate-400">Threshold</div>
+                  <div id="uc-threshold" class="mt-1 font-mono text-lg font-bold text-[#FCFFA4]">75°C</div>
+                </div>
+                <div class="rounded-xl border border-slateborder bg-slatecard p-3">
+                  <div class="font-mono text-[10px] uppercase text-slate-400">Wake Interval</div>
+                  <div id="uc-interval" class="mt-1 font-mono text-lg font-bold text-electric">Every 5 min</div>
+                </div>
+              </div>
+            </div>
+
+            <div class="lg:col-span-7">
+              <div class="rounded-xl border border-slateborder bg-slatecard/90 p-4 sm:p-5">
+                <div class="mb-2.5 flex items-center justify-between">
+                  <span class="font-mono text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                    Example Offline SMS Dispatch
+                  </span>
+                  <span class="rounded bg-emerald-500/15 px-2 py-0.5 font-mono text-[10px] font-semibold text-emerald-400">
+                    GSM / LTE SMS
+                  </span>
+                </div>
+                <div id="uc-sms" class="rounded-lg border border-slateborder bg-obsidian p-3.5 font-mono text-xs sm:text-sm leading-relaxed text-slate-200">
+                  [FLIP ALERT] Overheat detected: 82.6°C (Limit: 75°C) at Main Panel B2. Device: CAT S62 Pro. Battery: 94%.
+                </div>
+                <div class="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
+                  <span id="uc-autonomy">Est. Battery Autonomy: ~4.5 days unplugged (or 24/7 on USB-C)</span>
+                  <button
+                    id="apply-preset-btn"
+                    type="button"
+                    class="font-semibold text-electric hover:underline"
+                  >
+                    Load threshold in Live Demo ↑
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== PRICING & DOWNLOAD SECTION ==================== -->
+    <section id="pricing" class="border-t border-slateborder/70 py-16 sm:py-24">
+      <div class="mx-auto max-w-5xl px-4 sm:px-6 lg:px-8">
+        <div class="text-center">
+          <span class="font-mono text-xs font-semibold uppercase tracking-widest text-electric">Simple Licensing</span>
+          <h2 class="mt-2 text-3xl font-extrabold tracking-tight text-white sm:text-4xl">
+            Own Your Thermal Guard. No Subscriptions.
+          </h2>
+          <p class="mx-auto mt-3 max-w-xl text-base text-muted">
+            Test the full APK on your own CAT S62 Pro first. When it proves its worth, unlock lifetime offline operation for a single payment.
+          </p>
+        </div>
+
+        <div class="mt-12 grid grid-cols-1 gap-6 md:grid-cols-2">
+          <!-- Free Trial Card -->
+          <div class="flex flex-col justify-between rounded-2xl border border-slateborder bg-slatecard/90 p-7 sm:p-8">
+            <div>
+              <div class="flex items-center justify-between">
+                <h3 class="text-xl font-bold text-white">Free 7-Day Trial</h3>
+                <span class="rounded-full border border-slateborder bg-obsidian px-3 py-1 font-mono text-[11px] font-semibold text-slate-300">
+                  APK DIRECT
+                </span>
+              </div>
+              <div class="mt-4 flex items-baseline gap-2">
+                <span class="text-4xl font-extrabold text-white">$0</span>
+                <span class="text-sm text-muted">for 7 full days</span>
+              </div>
+              <p class="mt-3 text-sm text-muted">
+                Install directly on your CAT S62 Pro to verify FLIR Lepton 3.5 radiometric tracking and SMS alerts in your real environment.
+              </p>
+
+              <ul class="mt-6 space-y-3 text-sm text-slate-300">
+                <li class="flex items-center gap-2.5">
+                  <svg class="h-4 w-4 shrink-0 text-electric" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" /></svg>
+                  Full CAT S62 Pro APK (Android 10 / 11)
+                </li>
+                <li class="flex items-center gap-2.5">
+                  <svg class="h-4 w-4 shrink-0 text-electric" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" /></svg>
+                  Unlimited local hotspot scans &amp; SMS alerts
+                </li>
+                <li class="flex items-center gap-2.5">
+                  <svg class="h-4 w-4 shrink-0 text-electric" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" /></svg>
+                  No credit card or account required
+                </li>
+              </ul>
+            </div>
+
+            <button
+              type="button"
+              data-open-modal="trial"
+              data-track="pricing_trial_btn"
+              class="mt-8 w-full rounded-xl border border-slateborder bg-obsidian px-5 py-3.5 text-sm font-bold text-white transition hover:border-electric hover:bg-slatecard active:scale-[0.98]"
+            >
+              Download 7-Day Trial APK
+            </button>
+          </div>
+
+          <!-- Pro Lifetime License Card -->
+          <div class="relative flex flex-col justify-between overflow-hidden rounded-2xl border-2 border-electric bg-gradient-to-b from-[#0C213D] to-slatecard p-7 sm:p-8 shadow-glow">
+            <div class="absolute top-0 right-0 rounded-bl-xl bg-electric px-3.5 py-1 font-mono text-[10px] font-bold uppercase tracking-wider text-obsidian">
+              Most Popular
+            </div>
+            <div>
+              <h3 class="text-xl font-bold text-white">Pro Lifetime License</h3>
+              <div class="mt-4 flex items-baseline gap-2">
+                <span class="text-4xl font-extrabold text-white">$19</span>
+                <span class="text-sm text-slate-300">one-time payment</span>
+              </div>
+              <p class="mt-3 text-sm text-slate-300">
+                Permanent offline activation key tied to your device. Zero monthly fees, zero cloud servers, lifetime minor updates.
+              </p>
+
+              <ul class="mt-6 space-y-3 text-sm text-slate-200">
+                <li class="flex items-center gap-2.5">
+                  <svg class="h-4 w-4 shrink-0 text-electric" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" /></svg>
+                  100% Offline Activation Key (no license server)
+                </li>
+                <li class="flex items-center gap-2.5">
+                  <svg class="h-4 w-4 shrink-0 text-electric" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" /></svg>
+                  Custom SMS recipients &amp; multi-zone cooldowns
+                </li>
+                <li class="flex items-center gap-2.5">
+                  <svg class="h-4 w-4 shrink-0 text-electric" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" /></svg>
+                  Low-battery &amp; heartbeat daily summary SMS
+                </li>
+                <li class="flex items-center gap-2.5">
+                  <svg class="h-4 w-4 shrink-0 text-electric" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" /></svg>
+                  Instant checkout via Gumroad / LemonSqueezy
+                </li>
+              </ul>
+            </div>
+
+            <button
+              type="button"
+              data-open-modal="buy"
+              data-track="pricing_buy_btn"
+              class="mt-8 w-full rounded-xl bg-electric px-5 py-3.5 text-sm font-bold text-obsidian shadow-glow transition hover:bg-[#6cb4ff] active:scale-[0.98]"
+            >
+              Buy Lifetime License — $19
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ==================== FOOTER ==================== -->
+  <footer class="border-t border-slateborder bg-obsidian py-10">
+    <div class="mx-auto flex max-w-7xl flex-col items-center justify-between gap-4 px-4 sm:flex-row sm:px-6 lg:px-8">
+      <div class="flex items-center gap-2.5">
+        <span class="font-extrabold tracking-tight text-white">FLIP</span>
+        <span class="text-slateborder">|</span>
+        <span class="text-xs text-muted">Autonomous Thermal Watchdog for CAT S62 Pro (FLIR Lepton 3.5)</span>
+      </div>
+      <div class="flex items-center gap-4 text-xs text-muted">
+        <span>Not affiliated with Caterpillar Inc. or Teledyne FLIR.</span>
+      </div>
+    </div>
+  </footer>
+
+  <!-- ==================== CONVERSION / DOWNLOAD MODAL ==================== -->
+  <div id="conversion-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
+    <div class="relative w-full max-w-md rounded-2xl border border-slateborder bg-slatecard p-6 shadow-2xl">
+      <button id="close-conversion-modal" type="button" class="absolute top-4 right-4 rounded-lg p-1.5 text-slate-400 hover:bg-obsidian hover:text-white" aria-label="Close modal">
+        <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
+      </button>
+
+      <div id="modal-badge" class="inline-flex rounded-full bg-electric/15 px-3 py-1 font-mono text-[11px] font-semibold text-electric">
+        7-DAY TRIAL APK
+      </div>
+      <h3 id="modal-title" class="mt-3 text-2xl font-bold text-white">Get Flip for CAT S62 Pro</h3>
+      <p id="modal-desc" class="mt-1.5 text-sm text-muted">
+        Enter your email to receive the signed APK download link and quick-start mounting guide.
+      </p>
+
+      <form id="lead-form" class="mt-5 space-y-4">
+        <div>
+          <label for="lead-email" class="block text-xs font-semibold text-slate-300">Email Address</label>
+          <input
+            id="lead-email"
+            type="email"
+            required
+            placeholder="you@workshop.com"
+            class="mt-1.5 w-full rounded-xl border border-slateborder bg-obsidian px-4 py-3 text-sm text-white placeholder-slate-500 focus:border-electric focus:outline-none"
+          />
+        </div>
+        <button
+          id="modal-submit-btn"
+          type="submit"
+          class="w-full rounded-xl bg-electric px-5 py-3 text-sm font-bold text-obsidian shadow-glow transition hover:bg-[#6cb4ff]"
+        >
+          Send APK Download Link
+        </button>
+      </form>
+
+      <!-- Post-submit confirmation state -->
+      <div id="lead-success" class="mt-5 hidden rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-4">
+        <p class="text-sm font-semibold text-emerald-300">Request Logged — Ready to Install!</p>
+        <p id="lead-success-detail" class="mt-1 text-xs text-slate-300">
+          Your APK package link is prepared. You can also start the direct APK download right now:
+        </p>
+        <button
+          id="direct-apk-btn"
+          type="button"
+          class="mt-3 w-full rounded-lg border border-emerald-400/40 bg-obsidian px-4 py-2 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/10"
+        >
+          Download flip-v1.4-cats62pro.apk (6.2 MB)
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== OWNER TELEMETRY DASHBOARD MODAL ==================== -->
+  <div id="analytics-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 p-4 backdrop-blur-md">
+    <div class="relative flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-slateborder bg-slatecard shadow-2xl">
+      <!-- Header -->
+      <div class="flex items-center justify-between border-b border-slateborder bg-obsidian/80 px-6 py-4">
+        <div>
+          <div class="flex items-center gap-2">
+            <h3 class="text-lg font-bold text-white">Owner Telemetry Dashboard</h3>
+            <span id="storage-mode-badge" class="rounded-md border border-electric/40 bg-electric/10 px-2 py-0.5 font-mono text-[10px] font-semibold text-electric">
+              INITIALIZING
+            </span>
+          </div>
+          <p class="text-xs text-muted">Live page views, interest heatmap, and conversion leads.</p>
+        </div>
+        <button id="close-analytics-modal" type="button" class="rounded-lg p-1.5 text-slate-400 hover:bg-slatecard hover:text-white" aria-label="Close analytics">
+          <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
+        </button>
+      </div>
+
+      <!-- Scrollable Body -->
+      <div class="flex-1 overflow-y-auto p-6 space-y-6">
+        <!-- Top KPI Cards -->
+        <div class="grid grid-cols-3 gap-3">
+          <div class="rounded-xl border border-slateborder bg-obsidian p-3.5">
+            <div class="font-mono text-[10px] uppercase text-slate-400">Page Views</div>
+            <div id="stat-views" class="mt-1 font-mono text-2xl font-bold text-white">0</div>
+          </div>
+          <div class="rounded-xl border border-slateborder bg-obsidian p-3.5">
+            <div class="font-mono text-[10px] uppercase text-slate-400">Interactions</div>
+            <div id="stat-clicks" class="mt-1 font-mono text-2xl font-bold text-electric">0</div>
+          </div>
+          <div class="rounded-xl border border-slateborder bg-obsidian p-3.5">
+            <div class="font-mono text-[10px] uppercase text-slate-400">Captured Leads</div>
+            <div id="stat-leads" class="mt-1 font-mono text-2xl font-bold text-emerald-400">0</div>
+          </div>
+        </div>
+
+        <!-- Interest Heatmap Bar Chart -->
+        <div>
+          <div class="mb-3 flex items-center justify-between">
+            <h4 class="text-xs font-bold uppercase tracking-wider text-slate-300">Interest Heatmap (Ranked by Clicks)</h4>
+            <span class="font-mono text-[11px] text-muted">What attracts visitors most</span>
+          </div>
+          <div id="heatmap-container" class="space-y-2.5 rounded-xl border border-slateborder bg-obsidian/80 p-4">
+            <!-- Dynamically populated -->
+          </div>
+        </div>
+
+        <!-- Captured Leads List -->
+        <div>
+          <h4 class="mb-2.5 text-xs font-bold uppercase tracking-wider text-slate-300">Recent Lead / Waitlist Emails</h4>
+          <div id="leads-list" class="max-h-40 overflow-y-auto rounded-xl border border-slateborder bg-obsidian/80 p-3 text-xs text-muted">
+            No emails submitted yet.
+          </div>
+        </div>
+      </div>
+
+      <!-- Footer Controls -->
+      <div class="flex flex-wrap items-center justify-between gap-3 border-t border-slateborder bg-obsidian/80 px-6 py-3.5">
+        <div class="flex items-center gap-2">
+          <button
+            id="export-json-btn"
+            type="button"
+            class="rounded-lg bg-electric px-3.5 py-2 text-xs font-bold text-obsidian transition hover:bg-[#6cb4ff]"
+          >
+            Export JSON
+          </button>
+          <button
+            id="copy-json-btn"
+            type="button"
+            class="rounded-lg border border-slateborder bg-slatecard px-3.5 py-2 text-xs font-semibold text-slate-200 transition hover:border-electric/60"
+          >
+            Copy JSON
+          </button>
+        </div>
+
+        <button
+          id="reset-stats-btn"
+          type="button"
+          class="rounded-lg border border-rose-500/40 bg-rose-500/10 px-3.5 py-2 text-xs font-semibold text-rose-300 transition hover:bg-rose-500/20"
+        >
+          Reset Stats
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== TOAST NOTIFICATION ==================== -->
+  <div id="toast" class="pointer-events-none fixed bottom-5 right-5 z-50 hidden translate-y-2 rounded-xl border border-electric/40 bg-slatecard/95 px-4 py-3 text-xs font-semibold text-white shadow-2xl backdrop-blur-md transition-all">
+    <span id="toast-message">Notification</span>
+  </div>
+
+  <!-- ==================== APPLICATION LOGIC (THERMAL SIMULATOR + TELEMETRY) ==================== -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, doc, getDoc, setDoc, updateDoc, increment, onSnapshot, collection, addDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    /* =========================================================================
+       1. TELEMETRY & ANALYTICS ENGINE (Firebase Firestore + In-Memory Fallback)
+       ========================================================================= */
+    const TRACKED_LABELS = {
+      hero_trial_cta:       { label: "Hero: Download Free Trial",     tag: "CTA" },
+      hero_buy_cta:         { label: "Hero: Buy Lifetime ($19)",      tag: "CTA" },
+      nav_trial_cta:        { label: "Navbar: Get Trial APK",         tag: "CTA" },
+      sim_overheat_btn:     { label: "Demo: Simulate Overheat Spike", tag: "DEMO" },
+      feature_deep_sleep:   { label: "Feature: Deep-Sleep Watchdog",  tag: "FEATURE" },
+      feature_radiometric:  { label: "Feature: Radiometric Hotspot",  tag: "FEATURE" },
+      feature_offline_sms:  { label: "Feature: Offline SMS Dispatch", tag: "FEATURE" },
+      feature_repurpose:    { label: "Feature: Repurpose Hardware",   tag: "FEATURE" },
+      usecase_electrical:   { label: "Niche: Electrical Panels",      tag: "NICHE" },
+      usecase_workshop:     { label: "Niche: Workshops & Heaters",    tag: "NICHE" },
+      usecase_solar:        { label: "Niche: Solar & Battery Banks",  tag: "NICHE" },
+      usecase_cabin:        { label: "Niche: Remote Cabins & Sheds",  tag: "NICHE" },
+      pricing_trial_btn:    { label: "Pricing: Free 7-Day Trial",     tag: "PRICING" },
+      pricing_buy_btn:      { label: "Pricing: Pro Lifetime ($19)",   tag: "PRICING" },
+    };
+
+    const telemetryState = {
+      mode: "SESSION",
+      views: 1,
+      clicks: Object.keys(TRACKED_LABELS).reduce((acc, k) => { acc[k] = 0; return acc; }, {}),
+      leads: [],
+      resetArmed: false,
+    };
+
+    let db = null;
+    let auth = null;
+    let currentUser = null;
+    let statsDocRef = null;
+    let leadsColRef = null;
+
+    const appId = typeof __app_id !== "undefined" ? __app_id : "flip-thermal-app";
+
+    async function initTelemetry() {
+      const badge = document.getElementById("storage-mode-badge");
+      try {
+        if (typeof __firebase_config !== "undefined" && __firebase_config) {
+          const firebaseConfig = typeof __firebase_config === "string"
+            ? JSON.parse(__firebase_config)
+            : __firebase_config;
+
+          const app = initializeApp(firebaseConfig);
+          auth = getAuth(app);
+          db = getFirestore(app);
+
+          // RULE 3: Authenticate FIRST before any Firestore operation
+          if (typeof __initial_auth_token !== "undefined" && __initial_auth_token) {
+            const cred = await signInWithCustomToken(auth, __initial_auth_token);
+            currentUser = cred.user;
+          } else {
+            const cred = await signInAnonymously(auth);
+            currentUser = cred.user;
+          }
+
+          if (!currentUser) throw new Error("Auth failed");
+
+          // RULE 1: Strict public data path
+          statsDocRef = doc(db, "artifacts", appId, "public", "data", "flip_analytics", "summary");
+          leadsColRef = collection(db, "artifacts", appId, "public", "data", "flip_leads");
+
+          // Increment persistent page view counter
+          const snap = await getDoc(statsDocRef);
+          if (!snap.exists()) {
+            await setDoc(statsDocRef, {
+              views: 1,
+              clicks: telemetryState.clicks,
+              updatedAt: Date.now()
+            });
+          } else {
+            await updateDoc(statsDocRef, {
+              views: increment(1),
+              updatedAt: Date.now()
+            });
+          }
+
+          // Real-time listener for summary stats (with error callback)
+          onSnapshot(
+            statsDocRef,
+            (docSnap) => {
+              if (docSnap.exists()) {
+                const data = docSnap.data();
+                telemetryState.views = data.views || 1;
+                telemetryState.clicks = {
+                  ...Object.keys(TRACKED_LABELS).reduce((a, k) => { a[k] = 0; return a; }, {}),
+                  ...(data.clicks || {})
+                };
+                renderTelemetryUI();
+              }
+            },
+            (err) => {
+              console.warn("Telemetry snapshot error:", err);
+            }
+          );
+
+          // Real-time listener for leads (RULE 2: simple collection fetch, sort in JS memory)
+          onSnapshot(
+            leadsColRef,
+            (querySnap) => {
+              const list = [];
+              querySnap.forEach((d) => list.push({ id: d.id, ...d.data() }));
+              list.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+              telemetryState.leads = list;
+              renderTelemetryUI();
+            },
+            (err) => {
+              console.warn("Leads snapshot error:", err);
+            }
+          );
+
+          telemetryState.mode = "CLOUD SYNC";
+          badge.textContent = "CLOUD SYNC";
+          renderTelemetryUI();
+          return;
+        }
+      } catch (err) {
+        console.warn("Using in-memory session telemetry fallback:", err.message);
+      }
+
+      // Graceful in-memory fallback when standalone
+      telemetryState.mode = "LIVE SESSION";
+      badge.textContent = "LIVE SESSION";
+      renderTelemetryUI();
+    }
+
+    async function trackEvent(key) {
+      if (!TRACKED_LABELS[key]) return;
+      telemetryState.clicks[key] = (telemetryState.clicks[key] || 0) + 1;
+      renderTelemetryUI();
+
+      if (db && currentUser && statsDocRef) {
+        try {
+          await updateDoc(statsDocRef, {
+            [`clicks.${key}`]: increment(1),
+            updatedAt: Date.now()
+          });
+        } catch (err) {
+          console.warn("Cloud track error:", err.message);
+        }
+      }
+    }
+
+    async function saveLead(email, intent) {
+      const entry = {
+        email,
+        intent,
+        createdAt: Date.now()
+      };
+
+      if (db && currentUser && leadsColRef) {
+        try {
+          await addDoc(leadsColRef, entry);
+          return;
+        } catch (err) {
+          console.warn("Cloud lead save error:", err.message);
+        }
+      }
+      telemetryState.leads.unshift(entry);
+      renderTelemetryUI();
+    }
+
+    async function resetStats() {
+      const zeroClicks = Object.keys(TRACKED_LABELS).reduce((a, k) => { a[k] = 0; return a; }, {});
+      telemetryState.views = 1;
+      telemetryState.clicks = zeroClicks;
+      renderTelemetryUI();
+
+      if (db && currentUser && statsDocRef) {
+        try {
+          await setDoc(statsDocRef, {
+            views: 1,
+            clicks: zeroClicks,
+            updatedAt: Date.now()
+          });
+        } catch (err) {
+          console.warn("Cloud reset error:", err.message);
+        }
+      }
+      showToast("Telemetry counters reset.");
+    }
+
+    function renderTelemetryUI() {
+      const navViewCount = document.getElementById("nav-view-count");
+      const statViews = document.getElementById("stat-views");
+      const statClicks = document.getElementById("stat-clicks");
+      const statLeads = document.getElementById("stat-leads");
+      const heatmapContainer = document.getElementById("heatmap-container");
+      const leadsList = document.getElementById("leads-list");
+
+      const totalClicks = Object.values(telemetryState.clicks).reduce((sum, v) => sum + v, 0);
+
+      navViewCount.textContent = telemetryState.views.toLocaleString();
+      statViews.textContent = telemetryState.views.toLocaleString();
+      statClicks.textContent = totalClicks.toLocaleString();
+      statLeads.textContent = telemetryState.leads.length.toLocaleString();
+
+      // Build ranked Interest Heatmap
+      const ranked = Object.entries(TRACKED_LABELS)
+        .map(([key, meta]) => ({
+          key,
+          label: meta.label,
+          tag: meta.tag,
+          count: telemetryState.clicks[key] || 0
+        }))
+        .sort((a, b) => b.count - a.count);
+
+      const maxCount = Math.max(1, ranked[0]?.count || 1);
+
+      heatmapContainer.innerHTML = ranked.map((item) => {
+        const pct = Math.round((item.count / maxCount) * 100);
+        const share = totalClicks > 0 ? Math.round((item.count / totalClicks) * 100) : 0;
+        const barColor = item.count === 0
+          ? "bg-slateborder/50"
+          : item.tag === "CTA" || item.tag === "PRICING"
+            ? "bg-gradient-to-r from-electric to-[#7CC0FF]"
+            : item.tag === "NICHE"
+              ? "bg-gradient-to-r from-[#ED6925] to-[#FCFFA4]"
+              : "bg-gradient-to-r from-emerald-500 to-teal-300";
+
+        return `
+          <div class="space-y-1">
+            <div class="flex items-center justify-between text-xs">
+              <div class="flex items-center gap-2 min-w-0">
+                <span class="rounded bg-slatecard px-1.5 py-0.5 font-mono text-[9px] font-bold text-slate-400 border border-slateborder">${item.tag}</span>
+                <span class="truncate font-medium text-slate-200">${item.label}</span>
+              </div>
+              <div class="shrink-0 font-mono text-xs">
+                <strong class="text-white">${item.count}</strong>
+                <span class="text-slate-500 ml-1">(${share}%)</span>
+              </div>
+            </div>
+            <div class="h-2 w-full overflow-hidden rounded-full bg-slatecard">
+              <div class="h-full rounded-full ${barColor} transition-all duration-300" style="width: ${item.count > 0 ? Math.max(6, pct) : 0}%"></div>
+            </div>
+          </div>
+        `;
+      }).join("");
+
+      // Render Leads
+      if (telemetryState.leads.length === 0) {
+        leadsList.innerHTML = `<p class="text-slate-500">No emails submitted yet. Click any Download or Buy button to test lead capture.</p>`;
+      } else {
+        leadsList.innerHTML = telemetryState.leads.map((l) => {
+          const time = new Date(l.createdAt || Date.now()).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+          const badgeCls = l.intent === "buy" ? "text-[#FCFFA4] border-[#ED6925]/40 bg-[#ED6925]/15" : "text-electric border-electric/40 bg-electric/10";
+          return `
+            <div class="flex items-center justify-between border-b border-slateborder/60 py-2 last:border-b-0">
+              <span class="font-mono text-slate-200">${escapeHtml(l.email)}</span>
+              <div class="flex items-center gap-2">
+                <span class="rounded border px-1.5 py-0.5 font-mono text-[10px] uppercase ${badgeCls}">${escapeHtml(l.intent)}</span>
+                <span class="font-mono text-[10px] text-slate-500">${time}</span>
+              </div>
+            </div>
+          `;
+        }).join("");
+      }
+    }
+
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>"']/g, (m) => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+      }[m]));
+    }
+
+    /* =========================================================================
+       2. FLIR LEPTON 3.5 IRONBOW THERMAL SIMULATOR (160x120 Radiometric Engine)
+       ========================================================================= */
+    const W = 160;
+    const H = 120;
+    const MIN_TEMP = 20;
+    const MAX_TEMP = 115;
+
+    // Build 256-step FLIR Ironbow Lookup Table (RGBA)
+    const ironbowLUT = new Uint8ClampedArray(256 * 4);
+    const ironbowStops = [
+      { t: 0.00, r: 8,   g: 4,   b: 28  },
+      { t: 0.18, r: 20,  g: 11,  b: 52  },
+      { t: 0.36, r: 78,  g: 17,  b: 108 },
+      { t: 0.54, r: 152, g: 38,  b: 103 },
+      { t: 0.72, r: 237, g: 105, b: 37  },
+      { t: 0.88, r: 251, g: 182, b: 64  },
+      { t: 1.00, r: 252, g: 255, b: 164 }
+    ];
+
+    for (let i = 0; i < 256; i++) {
+      const f = i / 255;
+      let s0 = ironbowStops[0];
+      let s1 = ironbowStops[ironbowStops.length - 1];
+      for (let j = 0; j < ironbowStops.length - 1; j++) {
+        if (f >= ironbowStops[j].t && f <= ironbowStops[j + 1].t) {
+          s0 = ironbowStops[j];
+          s1 = ironbowStops[j + 1];
+          break;
+        }
+      }
+      const span = Math.max(0.0001, s1.t - s0.t);
+      const local = (f - s0.t) / span;
+      ironbowLUT[i * 4 + 0] = Math.round(s0.r + (s1.r - s0.r) * local);
+      ironbowLUT[i * 4 + 1] = Math.round(s0.g + (s1.g - s0.g) * local);
+      ironbowLUT[i * 4 + 2] = Math.round(s0.b + (s1.b - s0.b) * local);
+      ironbowLUT[i * 4 + 3] = 255;
+    }
+
+    const canvas = document.getElementById("thermal-canvas");
+    const ctx = canvas.getContext("2d");
+    const offCanvas = document.createElement("canvas");
+    offCanvas.width = W;
+    offCanvas.height = H;
+    const offCtx = offCanvas.getContext("2d");
+    const imgData = offCtx.createImageData(W, H);
+    const tempBuffer = new Float32Array(W * H);
+
+    // Simulation state
+    const sim = {
+      threshold: 75,
+      spiking: false,
+      spikeLevel: 0, // 0 to 1
+      isDeepSleep: false,
+      sleepCountdown: 4,
+      alertActive: false,
+      smoothHotX: 98,
+      smoothHotY: 56,
+      probeActive: false,
+      probeX: 0,
+      probeY: 0,
+      time: 0
+    };
+
+    function resizeCanvas() {
+      const wrapper = document.getElementById("canvas-wrapper");
+      const rect = wrapper.getBoundingClientRect();
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.max(300, Math.floor(rect.width * dpr));
+      canvas.height = Math.max(180, Math.floor(rect.height * dpr));
+    }
+
+    window.addEventListener("resize", resizeCanvas);
+
+    function updateThermalField(t) {
+      // Smoothly ramp overheat spike
+      const targetSpike = sim.spiking ? 1 : 0;
+      sim.spikeLevel += (targetSpike - sim.spikeLevel) * 0.045;
+
+      // Primary breaker hotspot (Sector B2) gently drifts
+      const hot1X = 96 + Math.sin(t * 0.7) * 5;
+      const hot1Y = 56 + Math.cos(t * 0.5) * 3.5;
+      const hot1Temp = 36 + Math.sin(t * 1.4) * 2.2 + sim.spikeLevel * 33; // ~61°C normal -> ~94°C spike
+
+      // Secondary transformer coil (Left)
+      const hot2X = 44 + Math.cos(t * 0.4) * 1.5;
+      const hot2Y = 64 + Math.sin(t * 0.35) * 1.5;
+      const hot2Temp = 21 + Math.sin(t * 0.9) * 1.2;
+
+      // Auxiliary relay (Bottom-Right)
+      const hot3X = 124;
+      const hot3Y = 86;
+      const hot3Temp = 15 + Math.cos(t * 1.1) * 1.0;
+
+      let maxTemp = -999;
+      let maxX = 80;
+      let maxY = 60;
+
+      for (let y = 0; y < H; y++) {
+        for (let x = 0; x < W; x++) {
+          const idx = y * W + x;
+
+          // Base electrical cabinet ambient + vertical busbar warmth
+          let temp = 23.5 + (y / H) * 2.0;
+
+          // Subtle DIN-rail / breaker panel geometric silhouettes
+          const inCabinet = x > 18 && x < 142 && y > 14 && y < 108;
+          if (inCabinet) {
+            temp += 2.2;
+            // Vertical busbars
+            if ((x > 38 && x < 48) || (x > 91 && x < 102) || (x > 119 && x < 128)) {
+              temp += 3.5 + (x > 91 && x < 102 ? sim.spikeLevel * 6.5 : 0);
+            }
+            // Horizontal breaker seams (slightly cooler metal slots)
+            if (y % 22 === 0 || y % 22 === 1) {
+              temp -= 2.4;
+            }
+            // Breaker module boxes
+            if (y > 26 && y < 94 && (x % 26 === 0)) {
+              temp -= 1.8;
+            }
+          }
+
+          // Gaussian heat plume 1 (Primary Hotspot - Sector B2)
+          const dx1 = x - hot1X;
+          const dy1 = y - hot1Y;
+          const r1 = (dx1 * dx1) / (190 + sim.spikeLevel * 120) + (dy1 * dy1) / (140 + sim.spikeLevel * 90);
+          temp += hot1Temp * Math.exp(-r1);
+
+          // Gaussian heat plume 2 (Left Transformer)
+          const dx2 = x - hot2X;
+          const dy2 = y - hot2Y;
+          temp += hot2Temp * Math.exp(-(dx2 * dx2 + dy2 * dy2) / 260);
+
+          // Gaussian heat plume 3 (Lower Relay)
+          const dx3 = x - hot3X;
+          const dy3 = y - hot3Y;
+          temp += hot3Temp * Math.exp(-(dx3 * dx3 + dy3 * dy3) / 140);
+
+          // Subtle realistic sensor thermal noise
+          const noise = Math.sin(x * 12.9898 + y * 78.233 + t * 8.0) * 43758.5453;
+          temp += ((noise - Math.floor(noise)) - 0.5) * 0.9;
+
+          tempBuffer[idx] = temp;
+
+          if (temp > maxTemp) {
+            maxTemp = temp;
+            maxX = x;
+            maxY = y;
+          }
+
+          // Map temp to Ironbow LUT
+          const norm = Math.max(0, Math.min(1, (temp - MIN_TEMP) / (MAX_TEMP - MIN_TEMP)));
+          const lutIdx = Math.floor(norm * 255) * 4;
+          const pIdx = idx * 4;
+          imgData.data[pIdx + 0] = ironbowLUT[lutIdx + 0];
+          imgData.data[pIdx + 1] = ironbowLUT[lutIdx + 1];
+          imgData.data[pIdx + 2] = ironbowLUT[lutIdx + 2];
+          imgData.data[pIdx + 3] = 255;
+        }
+      }
+
+      return { maxTemp, maxX, maxY };
+    }
+
+    function drawThermalFrame(maxTemp, maxX, maxY) {
+      const cw = canvas.width;
+      const ch = canvas.height;
+      const sx = cw / W;
+      const sy = ch / H;
+
+      // Render 160x120 radiometric image smoothly scaled to canvas
+      offCtx.putImageData(imgData, 0, 0);
+      ctx.imageSmoothingEnabled = true;
+      ctx.drawImage(offCanvas, 0, 0, cw, ch);
+
+      // Subtle thermal scanline & reticle grid
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.06)";
+      ctx.lineWidth = 1;
+      for (let gx = 1; gx < 4; gx++) {
+        ctx.beginPath();
+        ctx.moveTo((cw / 4) * gx, 0);
+        ctx.lineTo((cw / 4) * gx, ch);
+        ctx.stroke();
+      }
+      for (let gy = 1; gy < 3; gy++) {
+        ctx.beginPath();
+        ctx.moveTo(0, (ch / 3) * gy);
+        ctx.lineTo(cw, (ch / 3) * gy);
+        ctx.stroke();
+      }
+
+      // Smoothly lock animated crosshair onto hottest pixel
+      sim.smoothHotX += (maxX - sim.smoothHotX) * 0.22;
+      sim.smoothHotY += (maxY - sim.smoothHotY) * 0.22;
+
+      const hx = sim.smoothHotX * sx;
+      const hy = sim.smoothHotY * sy;
+      const isOver = maxTemp >= sim.threshold;
+
+      // Animated Hotspot Target Crosshair
+      const pulse = 1 + Math.sin(sim.time * 6) * 0.12;
+      const radius = Math.max(14, Math.min(cw, ch) * 0.055) * (isOver ? pulse : 1);
+
+      ctx.save();
+      ctx.strokeStyle = isOver ? "#FCFFA4" : "#FFFFFF";
+      ctx.lineWidth = isOver ? 2.5 : 1.8;
+
+      // Outer corner brackets
+      const b = radius * 1.15;
+      const len = radius * 0.48;
+      ctx.beginPath();
+      // Top-left
+      ctx.moveTo(hx - b, hy - b + len); ctx.lineTo(hx - b, hy - b); ctx.lineTo(hx - b + len, hy - b);
+      // Top-right
+      ctx.moveTo(hx + b - len, hy - b); ctx.lineTo(hx + b, hy - b); ctx.lineTo(hx + b, hy - b + len);
+      // Bottom-left
+      ctx.moveTo(hx - b, hy + b - len); ctx.lineTo(hx - b, hy + b); ctx.lineTo(hx - b + len, hy + b);
+      // Bottom-right
+      ctx.moveTo(hx + b - len, hy + b); ctx.lineTo(hx + b, hy + b); ctx.lineTo(hx + b, hy + b - len);
+      ctx.stroke();
+
+      // Inner center crosshair lines
+      ctx.beginPath();
+      ctx.moveTo(hx - 7, hy); ctx.lineTo(hx - 2.5, hy);
+      ctx.moveTo(hx + 2.5, hy); ctx.lineTo(hx + 7, hy);
+      ctx.moveTo(hx, hy - 7); ctx.lineTo(hx, hy - 2.5);
+      ctx.moveTo(hx, hy + 2.5); ctx.lineTo(hx, hy + 7);
+      ctx.stroke();
+
+      // Floating temperature tag next to crosshair
+      const tagText = `${maxTemp.toFixed(1)}°C`;
+      const fontSize = Math.max(12, Math.round(cw * 0.022));
+      ctx.font = `700 ${fontSize}px "JetBrains Mono", monospace`;
+      const tw = ctx.measureText(tagText).width;
+      const padX = 8;
+      const padY = 5;
+      const boxX = hx + b + 8 + tw + padX * 2 > cw - 46 ? hx - b - tw - padX * 2 - 8 : hx + b + 8;
+      const boxY = Math.max(12, Math.min(ch - 36, hy - fontSize * 0.7));
+
+      ctx.fillStyle = isOver ? "rgba(237, 105, 37, 0.92)" : "rgba(3, 15, 28, 0.85)";
+      ctx.strokeStyle = isOver ? "#FCFFA4" : "rgba(255,255,255,0.45)";
+      ctx.lineWidth = 1.2;
+      roundRect(ctx, boxX, boxY, tw + padX * 2, fontSize + padY * 2, 6);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "#FFFFFF";
+      ctx.textBaseline = "top";
+      ctx.fillText(tagText, boxX + padX, boxY + padY);
+      ctx.restore();
+
+      // Secondary Interactive User Probe (Hover / Touch)
+      if (sim.probeActive) {
+        const px = sim.probeX * sx;
+        const py = sim.probeY * sy;
+        const pTemp = tempBuffer[Math.min(H - 1, Math.max(0, Math.floor(sim.probeY))) * W + Math.min(W - 1, Math.max(0, Math.floor(sim.probeX)))];
+
+        ctx.save();
+        ctx.strokeStyle = "#4DA2FF";
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.arc(px, py, 10, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.fillStyle = "#4DA2FF";
+        ctx.beginPath();
+        ctx.arc(px, py, 2.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        document.getElementById("probe-badge").classList.remove("hidden");
+        document.getElementById("live-probe-temp").textContent = `${pTemp.toFixed(1)}°C`;
+      } else {
+        document.getElementById("probe-badge").classList.add("hidden");
+      }
+    }
+
+    function roundRect(ctx, x, y, w, h, r) {
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.arcTo(x + w, y, x + w, y + h, r);
+      ctx.arcTo(x + w, y + h, x, y + h, r);
+      ctx.arcTo(x, y + h, x, y, r);
+      ctx.arcTo(x, y, x + w, y, r);
+      ctx.closePath();
+    }
+
+    function updateAlertUI(maxTemp, maxX, maxY) {
+      document.getElementById("live-max-temp").textContent = `${maxTemp.toFixed(1)}°C`;
+      document.getElementById("live-max-coords").textContent = `X:${maxX} Y:${maxY}`;
+
+      const isOver = maxTemp >= sim.threshold && !sim.isDeepSleep;
+      const simCard = document.getElementById("simulator-card");
+      const standby = document.getElementById("sms-standby");
+      const alertCard = document.getElementById("sms-alert-card");
+      const payloadText = document.getElementById("sms-payload-text");
+      const stepWake = document.getElementById("step-wake");
+      const stepLock = document.getElementById("step-lock");
+      const stepSms = document.getElementById("step-sms");
+
+      if (isOver) {
+        payloadText.textContent = `[FLIP ALERT] Overheat detected: ${maxTemp.toFixed(1)}°C (Limit: ${sim.threshold}°C) at Sector B2. Device: CAT S62 Pro. Battery: 92%.`;
+
+        if (!sim.alertActive) {
+          sim.alertActive = true;
+          simCard.classList.add("border-[#ED6925]/70");
+          standby.classList.add("hidden");
+          alertCard.classList.remove("hidden");
+
+          // Highlight 3-step alert pipeline
+          setStepActive(stepWake, "emerald");
+          setTimeout(() => { if (sim.alertActive) setStepActive(stepLock, "amber"); }, 180);
+          setTimeout(() => { if (sim.alertActive) setStepActive(stepSms, "orange"); }, 380);
+        }
+      } else {
+        if (sim.alertActive) {
+          sim.alertActive = false;
+          simCard.classList.remove("border-[#ED6925]/70");
+          alertCard.classList.add("hidden");
+          standby.classList.remove("hidden");
+          resetStep(stepWake);
+          resetStep(stepLock);
+          resetStep(stepSms);
+        }
+      }
+    }
+
+    function setStepActive(el, color) {
+      const styles = {
+        emerald: "border-emerald-400/60 bg-emerald-500/15 text-emerald-300",
+        amber:   "border-amber-400/60 bg-amber-500/15 text-[#FCFFA4]",
+        orange:  "border-[#ED6925]/80 bg-[#ED6925]/20 text-white animate-alert-pulse"
+      };
+      el.className = `flex items-center justify-center gap-1.5 rounded-lg border py-1.5 px-2 transition-all font-semibold ${styles[color]}`;
+    }
+
+    function resetStep(el) {
+      el.className = "flex items-center justify-center gap-1.5 rounded-lg border border-slateborder bg-slatecard/70 py-1.5 px-2 text-slate-400 transition-all";
+    }
+
+    // Pointer & Touch Probe Handlers on Canvas
+    function updateProbeFromEvent(clientX, clientY) {
+      const rect = canvas.getBoundingClientRect();
+      const nx = (clientX - rect.left) / rect.width;
+      const ny = (clientY - rect.top) / rect.height;
+      if (nx >= 0 && nx <= 1 && ny >= 0 && ny <= 1) {
+        sim.probeActive = true;
+        sim.probeX = nx * W;
+        sim.probeY = ny * H;
+      }
+    }
+
+    canvas.addEventListener("mousemove", (e) => updateProbeFromEvent(e.clientX, e.clientY));
+    canvas.addEventListener("mouseleave", () => { sim.probeActive = false; });
+    canvas.addEventListener("touchstart", (e) => {
+      if (e.touches.length > 0) updateProbeFromEvent(e.touches[0].clientX, e.touches[0].clientY);
+    }, { passive: true });
+    canvas.addEventListener("touchmove", (e) => {
+      if (e.touches.length > 0) updateProbeFromEvent(e.touches[0].clientX, e.touches[0].clientY);
+    }, { passive: true });
+    canvas.addEventListener("touchend", () => {
+      setTimeout(() => { sim.probeActive = false; }, 1800);
+    });
+
+    // Main Animation Loop
+    function animate() {
+      sim.time += 0.03;
+      const { maxTemp, maxX, maxY } = updateThermalField(sim.time);
+      drawThermalFrame(maxTemp, maxX, maxY);
+      updateAlertUI(maxTemp, maxX, maxY);
+      requestAnimationFrame(animate);
+    }
+
+    /* =========================================================================
+       3. INTERACTIVE CONTROLS, USE-CASE SELECTOR & MODALS
+       ========================================================================= */
+    const thresholdSlider = document.getElementById("threshold-slider");
+    const thresholdVal = document.getElementById("threshold-value");
+    const spikeBtn = document.getElementById("simulate-spike-btn");
+    const sleepBtn = document.getElementById("toggle-sleep-btn");
+    const sleepOverlay = document.getElementById("deep-sleep-overlay");
+    const cycleLabel = document.getElementById("cycle-status-label");
+    const cycleDot = document.getElementById("cycle-dot");
+
+    thresholdSlider.addEventListener("input", (e) => {
+      sim.threshold = parseInt(e.target.value, 10);
+      thresholdVal.textContent = sim.threshold;
+    });
+
+    spikeBtn.addEventListener("click", () => {
+      if (sim.isDeepSleep) toggleDeepSleep(false);
+      sim.spiking = !sim.spiking;
+      if (sim.spiking) {
+        spikeBtn.textContent = "❄️ Cool Down Panel";
+        spikeBtn.classList.remove("from-[#ED6925]", "to-[#D9480F]");
+        spikeBtn.classList.add("from-electric", "to-[#2B7DE9]");
+      } else {
+        spikeBtn.textContent = "🔥 Simulate Overheat Spike";
+        spikeBtn.classList.remove("from-electric", "to-[#2B7DE9]");
+        spikeBtn.classList.add("from-[#ED6925]", "to-[#D9480F]");
+      }
+    });
+
+    let sleepTimer = null;
+    function toggleDeepSleep(forceState) {
+      sim.isDeepSleep = typeof forceState === "boolean" ? forceState : !sim.isDeepSleep;
+      if (sim.isDeepSleep) {
+        sleepOverlay.classList.remove("hidden");
+        sleepOverlay.classList.add("flex");
+        cycleLabel.textContent = "DEEP SLEEP";
+        cycleLabel.className = "text-electric font-bold";
+        cycleDot.className = "h-2.5 w-2.5 rounded-full bg-electric";
+        sim.sleepCountdown = 4;
+        document.getElementById("sleep-countdown").textContent = `${sim.sleepCountdown}s`;
+        clearInterval(sleepTimer);
+        sleepTimer = setInterval(() => {
+          sim.sleepCountdown--;
+          if (sim.sleepCountdown <= 0) {
+            toggleDeepSleep(false);
+            showToast("Watchdog woke from deep sleep — frame scanned.");
+          } else {
+            document.getElementById("sleep-countdown").textContent = `${sim.sleepCountdown}s`;
+          }
+        }, 1000);
+      } else {
+        clearInterval(sleepTimer);
+        sleepOverlay.classList.add("hidden");
+        sleepOverlay.classList.remove("flex");
+        cycleLabel.textContent = "ACTIVE SCAN";
+        cycleLabel.className = "text-emerald-400 font-bold";
+        cycleDot.className = "h-2.5 w-2.5 rounded-full bg-emerald-400";
+      }
+    }
+
+    sleepBtn.addEventListener("click", () => toggleDeepSleep());
+
+    // Use-Case Preset Profiles
+    const USE_CASES = {
+      electrical: {
+        title: "Electrical Panels & Breakers",
+        note: "Mount the CAT S62 Pro 0.8m–1.2m facing the open breaker cover or IR inspection window.",
+        threshold: 75,
+        interval: "Every 5 min",
+        autonomy: "Est. Battery Autonomy: ~4.5 days unplugged (or 24/7 on USB-C)",
+        sms: "[FLIP ALERT] Overheat detected: 82.6°C (Limit: 75°C) at Main Panel B2. Device: CAT S62 Pro. Battery: 94%."
+      },
+      workshop: {
+        title: "Workshops, Garages & Heaters",
+        note: "Aim toward diesel/electric space heaters, 3D printer enclosures, or LiPo charging benches.",
+        threshold: 65,
+        interval: "Every 3 min",
+        autonomy: "Est. Battery Autonomy: ~3.5 days unplugged (or 24/7 on USB-C)",
+        sms: "[FLIP ALERT] Overheat detected: 71.2°C (Limit: 65°C) at Garage Bench. Device: CAT S62 Pro. Battery: 88%."
+      },
+      solar: {
+        title: "Solar Inverters & Battery Banks",
+        note: "Position facing busbar interconnects, LiFePO4 battery racks, and hybrid MPPT inverters.",
+        threshold: 55,
+        interval: "Every 10 min",
+        autonomy: "Est. Battery Autonomy: ~6 days unplugged (or 24/7 via 12V USB buck)",
+        sms: "[FLIP ALERT] Overheat detected: 61.9°C (Limit: 55°C) at Solar Bank A. Device: CAT S62 Pro. Battery: 97%."
+      },
+      cabin: {
+        title: "Remote Cabins & Equipment Sheds",
+        note: "Ideal for zero-Wi-Fi locations with 1-bar cellular signal. Monitors wood stoves, pumps, and generators.",
+        threshold: 85,
+        interval: "Every 15 min",
+        autonomy: "Est. Battery Autonomy: ~7+ days unplugged on deep-sleep watchdog",
+        sms: "[FLIP ALERT] Overheat detected: 93.4°C (Limit: 85°C) at North Cabin Pump. Device: CAT S62 Pro. Battery: 81%."
+      }
+    };
+
+    let activeUseCaseKey = "electrical";
+
+    document.querySelectorAll(".usecase-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const key = btn.getAttribute("data-usecase");
+        const data = USE_CASES[key];
+        if (!data) return;
+        activeUseCaseKey = key;
+
+        document.querySelectorAll(".usecase-btn").forEach((b) => {
+          b.classList.remove("border-electric", "bg-slatecard", "shadow-glow");
+          b.classList.add("border-slateborder", "bg-slatecard/70");
+        });
+        btn.classList.remove("border-slateborder", "bg-slatecard/70");
+        btn.classList.add("border-electric", "bg-slatecard", "shadow-glow");
+
+        document.getElementById("uc-title").textContent = data.title;
+        document.getElementById("uc-note").textContent = data.note;
+        document.getElementById("uc-threshold").textContent = `${data.threshold}°C`;
+        document.getElementById("uc-interval").textContent = data.interval;
+        document.getElementById("uc-autonomy").textContent = data.autonomy;
+        document.getElementById("uc-sms").textContent = data.sms;
+      });
+    });
+
+    document.getElementById("apply-preset-btn").addEventListener("click", () => {
+      const data = USE_CASES[activeUseCaseKey];
+      sim.threshold = data.threshold;
+      thresholdSlider.value = data.threshold;
+      thresholdVal.textContent = data.threshold;
+      document.getElementById("live-demo").scrollIntoView({ behavior: "smooth" });
+      showToast(`Loaded ${data.threshold}°C threshold into Live Demo.`);
+    });
+
+    // Global click tracking for all elements with data-track
+    document.querySelectorAll("[data-track]").forEach((el) => {
+      el.addEventListener("click", () => {
+        const key = el.getAttribute("data-track");
+        trackEvent(key);
+        if (el.classList.contains("feature-card")) {
+          el.classList.add("border-electric");
+          setTimeout(() => el.classList.remove("border-electric"), 600);
+        }
+      });
+    });
+
+    // Conversion Modal Logic (Trial / Buy)
+    const convModal = document.getElementById("conversion-modal");
+    const leadForm = document.getElementById("lead-form");
+    const leadSuccess = document.getElementById("lead-success");
+    let currentModalIntent = "trial";
+
+    document.querySelectorAll("[data-open-modal]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        currentModalIntent = btn.getAttribute("data-open-modal");
+        leadForm.classList.remove("hidden");
+        leadSuccess.classList.add("hidden");
+        document.getElementById("lead-email").value = "";
+
+        if (currentModalIntent === "buy") {
+          document.getElementById("modal-badge").textContent = "PRO LIFETIME LICENSE • $19";
+          document.getElementById("modal-title").textContent = "Unlock Flip Pro Lifetime";
+          document.getElementById("modal-desc").textContent = "Enter your email to receive your offline activation key and instant Gumroad / LemonSqueezy checkout link.";
+          document.getElementById("modal-submit-btn").textContent = "Continue to $19 Checkout";
+        } else {
+          document.getElementById("modal-badge").textContent = "FREE 7-DAY TRIAL APK";
+          document.getElementById("modal-title").textContent = "Download Flip for CAT S62 Pro";
+          document.getElementById("modal-desc").textContent = "Enter your email to get the signed CAT S62 Pro APK and 3-minute setup guide.";
+          document.getElementById("modal-submit-btn").textContent = "Get Trial APK Link";
+        }
+
+        convModal.classList.remove("hidden");
+        convModal.classList.add("flex");
+      });
+    });
+
+    document.getElementById("close-conversion-modal").addEventListener("click", () => {
+      convModal.classList.add("hidden");
+      convModal.classList.remove("flex");
+    });
+
+    convModal.addEventListener("click", (e) => {
+      if (e.target === convModal) {
+        convModal.classList.add("hidden");
+        convModal.classList.remove("flex");
+      }
+    });
+
+    leadForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const email = document.getElementById("lead-email").value.trim();
+      if (!email) return;
+      await saveLead(email, currentModalIntent);
+      leadForm.classList.add("hidden");
+      leadSuccess.classList.remove("hidden");
+      document.getElementById("lead-success-detail").textContent = currentModalIntent === "buy"
+        ? `Checkout details prepared for ${email}. Offline license keys are delivered immediately after payment.`
+        : `Signed APK link prepared for ${email}. You can also trigger the direct APK download below:`;
+      showToast("Saved! Check Owner Analytics to see captured leads.");
+    });
+
+    document.getElementById("direct-apk-btn").addEventListener("click", () => {
+      showToast("Demo mode: Connect your hosted .apk URL or Gumroad link here.");
+    });
+
+    // Analytics Modal Logic
+    const analyticsModal = document.getElementById("analytics-modal");
+    document.getElementById("open-analytics-btn").addEventListener("click", () => {
+      renderTelemetryUI();
+      analyticsModal.classList.remove("hidden");
+      analyticsModal.classList.add("flex");
+    });
+
+    document.getElementById("close-analytics-modal").addEventListener("click", () => {
+      analyticsModal.classList.add("hidden");
+      analyticsModal.classList.remove("flex");
+    });
+
+    analyticsModal.addEventListener("click", (e) => {
+      if (e.target === analyticsModal) {
+        analyticsModal.classList.add("hidden");
+        analyticsModal.classList.remove("flex");
+      }
+    });
+
+    // Export JSON File
+    document.getElementById("export-json-btn").addEventListener("click", () => {
+      const payload = JSON.stringify({
+        exportedAt: new Date().toISOString(),
+        mode: telemetryState.mode,
+        views: telemetryState.views,
+        clicks: telemetryState.clicks,
+        leads: telemetryState.leads
+      }, null, 2);
+
+      const blob = new Blob([payload], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `flip-telemetry-${Date.now()}.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast("Telemetry JSON downloaded.");
+    });
+
+    // Copy JSON using document.execCommand('copy') for iframe compatibility
+    document.getElementById("copy-json-btn").addEventListener("click", () => {
+      const payload = JSON.stringify({
+        views: telemetryState.views,
+        clicks: telemetryState.clicks,
+        leads: telemetryState.leads
+      }, null, 2);
+      const ta = document.createElement("textarea");
+      ta.value = payload;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand("copy");
+      document.body.removeChild(ta);
+      showToast("Telemetry JSON copied to clipboard.");
+    });
+
+    // Inline 2-click Reset Stats (no browser confirm())
+    const resetBtn = document.getElementById("reset-stats-btn");
+    resetBtn.addEventListener("click", async () => {
+      if (!telemetryState.resetArmed) {
+        telemetryState.resetArmed = true;
+        resetBtn.textContent = "Click Again to Confirm";
+        setTimeout(() => {
+          telemetryState.resetArmed = false;
+          resetBtn.textContent = "Reset Stats";
+        }, 3500);
+        return;
+      }
+      telemetryState.resetArmed = false;
+      resetBtn.textContent = "Reset Stats";
+      await resetStats();
+    });
+
+    // Mobile Menu Toggle
+    const mobileMenuBtn = document.getElementById("mobile-menu-btn");
+    const mobileMenu = document.getElementById("mobile-menu");
+    mobileMenuBtn.addEventListener("click", () => {
+      mobileMenu.classList.toggle("hidden");
+    });
+    mobileMenu.querySelectorAll("a").forEach((link) => {
+      link.addEventListener("click", () => mobileMenu.classList.add("hidden"));
+    });
+
+    // Toast Helper
+    let toastTimeout = null;
+    function showToast(msg) {
+      const toast = document.getElementById("toast");
+      document.getElementById("toast-message").textContent = msg;
+      toast.classList.remove("hidden");
+      clearTimeout(toastTimeout);
+      toastTimeout = setTimeout(() => {
+        toast.classList.add("hidden");
+      }, 2800);
+    }
+
+    // Boot everything on window load
+    window.addEventListener("load", () => {
+      resizeCanvas();
+      initTelemetry();
+      animate();
+    });
+  </script>
+</body>
+</html>
