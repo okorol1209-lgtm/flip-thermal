@@ -846,7 +846,35 @@
   </main>
 
   <!-- ==================== FOOTER ==================== -->
-  <footer class="border-t border-slateborder bg-obsidian py-10">
+  
+<!-- Tablet & Multi-Device Receiver Section -->
+<section id="tablet-receiver" style="max-width:1120px;margin:48px auto;padding:0 20px;font-family:Inter,system-ui,-apple-system,sans-serif;">
+  <div style="background:linear-gradient(135deg,#081629 0%,#0b203a 100%);border:1px solid #1b3a5c;border-radius:20px;padding:32px;display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:24px;align-items:center;">
+    <div>
+      <div style="display:inline-block;background:rgba(77,162,255,0.12);border:1px solid rgba(77,162,255,0.35);color:#4DA2FF;font-size:12px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;padding:5px 12px;border-radius:999px;margin-bottom:14px;">
+        Unified Transmitter &amp; Receiver APK
+      </div>
+      <h2 style="color:#F1F5F9;font-size:28px;line-height:1.2;margin:0 0 12px 0;font-weight:800;">
+        Install Flip on Any Android Tablet as a Wireless Thermal Receiver
+      </h2>
+      <p style="color:#94A3B8;font-size:15px;line-height:1.6;margin:0;">
+        Leave your CAT S62 Pro watching the breaker panel, workshop, or generator—and monitor the live radiometric stream from a wall-mounted Android tablet or second phone over local Wi-Fi (UDP). One unified 32-bit/64-bit APK handles both roles with zero cloud servers.
+      </p>
+    </div>
+    <div style="display:grid;gap:12px;">
+      <div style="background:#030F1C;border:1px solid #17304F;border-radius:12px;padding:14px 16px;">
+        <div style="color:#4DA2FF;font-weight:700;font-size:14px;margin-bottom:4px;">1. Sensor Node (Transmitter)</div>
+        <div style="color:#CBD5E1;font-size:13px;line-height:1.5;">CAT S62 Pro with FLIR Lepton 3.5 captures 16-bit radiometric data, runs deep-sleep cycles, and sends direct offline SMS alerts.</div>
+      </div>
+      <div style="background:#030F1C;border:1px solid #17304F;border-radius:12px;padding:14px 16px;">
+        <div style="color:#22C55E;font-weight:700;font-size:14px;margin-bottom:4px;">2. Tablet / Phone Station (Receiver)</div>
+        <div style="color:#CBD5E1;font-size:13px;line-height:1.5;">Install the same Flip APK on any standard Android tablet or smartphone (no thermal sensor required) for large-screen live viewing and alarm monitoring.</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<footer class="border-t border-slateborder bg-obsidian py-10">
     <div class="mx-auto flex max-w-7xl flex-col items-center justify-between gap-4 px-4 sm:flex-row sm:px-6 lg:px-8">
       <div class="flex items-center gap-2.5">
         <span class="font-extrabold tracking-tight text-white">FLIP</span>
@@ -2021,5 +2049,185 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 });
 </script>
+
+<!-- Flip Interactive Help Bot Widget -->
+<style>
+  #flip-bot-toggle {
+    position: fixed; right: 20px; bottom: 20px; z-index: 9999;
+    background: #4DA2FF; color: #030F1C; border: none; border-radius: 999px;
+    padding: 12px 18px; font-family: Inter, system-ui, sans-serif; font-size: 14px;
+    font-weight: 700; cursor: pointer; box-shadow: 0 8px 24px rgba(0,0,0,0.45);
+    display: flex; align-items: center; gap: 8px;
+  }
+  #flip-bot-toggle:hover { background: #70b5ff; }
+  #flip-bot-box {
+    position: fixed; right: 20px; bottom: 76px; z-index: 9999;
+    width: 350px; max-width: calc(100vw - 32px); max-height: 520px;
+    background: #081629; border: 1px solid #1b3a5c; border-radius: 16px;
+    box-shadow: 0 16px 40px rgba(0,0,0,0.6); display: none; flex-direction: column;
+    overflow: hidden; font-family: Inter, system-ui, sans-serif; color: #F1F5F9;
+  }
+  #flip-bot-header {
+    background: #030F1C; padding: 12px 16px; border-bottom: 1px solid #17304F;
+    display: flex; justify-content: space-between; align-items: center;
+  }
+  #flip-bot-messages {
+    padding: 12px; overflow-y: auto; flex: 1; display: flex; flex-direction: column;
+    gap: 10px; min-height: 200px; max-height: 290px;
+  }
+  .fb-msg {
+    padding: 9px 12px; border-radius: 12px; font-size: 13px; line-height: 1.45;
+    max-width: 88%; word-wrap: break-word;
+  }
+  .fb-bot { background: #0d2137; border: 1px solid #17304F; color: #E2E8F0; align-self: flex-start; }
+  .fb-user { background: #4DA2FF; color: #030F1C; font-weight: 600; align-self: flex-end; }
+  #flip-bot-chips {
+    padding: 8px 12px; display: flex; flex-wrap: wrap; gap: 6px;
+    border-top: 1px solid #17304F; background: #061222;
+  }
+  .fb-chip {
+    background: #0d2137; color: #7cc4ff; border: 1px solid #1b3a5c; border-radius: 999px;
+    padding: 5px 10px; font-size: 11px; cursor: pointer;
+  }
+  .fb-chip:hover { border-color: #4DA2FF; color: #ffffff; }
+  #flip-bot-form {
+    display: flex; border-top: 1px solid #17304F; background: #030F1C; padding: 8px; gap: 6px;
+  }
+  #flip-bot-input {
+    flex: 1; background: #081629; border: 1px solid #17304F; border-radius: 8px;
+    color: #F1F5F9; padding: 8px 10px; font-size: 13px; outline: none;
+  }
+  #flip-bot-input:focus { border-color: #4DA2FF; }
+  #flip-bot-send {
+    background: #4DA2FF; color: #030F1C; border: none; border-radius: 8px;
+    padding: 0 14px; font-weight: 700; font-size: 13px; cursor: pointer;
+  }
+</style>
+
+<button id="flip-bot-toggle" type="button">? Flip Help</button>
+
+<div id="flip-bot-box" aria-label="Flip Help Assistant">
+  <div id="flip-bot-header">
+    <div>
+      <div style="font-weight:700;font-size:14px;">Flip Assistant</div>
+      <div style="font-size:11px;color:#22C55E;">● Instant Technical FAQ</div>
+    </div>
+    <button id="flip-bot-close" type="button" style="background:none;border:none;color:#94A3B8;font-size:18px;cursor:pointer;">✕</button>
+  </div>
+  <div id="flip-bot-messages"></div>
+  <div id="flip-bot-chips"></div>
+  <form id="flip-bot-form">
+    <input id="flip-bot-input" type="text" placeholder="Ask about tablets, SMS, battery..." autocomplete="off" />
+    <button id="flip-bot-send" type="submit">Ask</button>
+  </form>
+</div>
+
+<script>
+(function() {
+  const KB = [
+    {
+      id: "tablet-receiver",
+      chip: "Tablet receiver mode?",
+      keys: ["tablet", "ipad", "receiver", "screen", "monitor", "second", "wall", "wifi", "udp", "stream", "remote", "plan", "планшет"],
+      answer: "Yes! Flip is a single unified 32-bit/64-bit Android APK. You install it on your CAT S62 Pro as the thermal Transmitter, and you can also install it on any standard Android tablet or phone (no thermal camera needed) as a dedicated wireless Receiver over local Wi-Fi (UDP). iOS/iPadOS is not supported."
+    },
+    {
+      id: "supported-devices",
+      chip: "Supported phones?",
+      keys: ["device", "phone", "cat", "s62", "s61", "flir", "lepton", "support", "hardware", "android", "model"],
+      answer: "For thermal capture (Transmitter / Standalone Guard), Flip is built specifically for the CAT S62 Pro with its integrated FLIR Lepton 3.5 radiometric sensor. For Receiver mode (live viewing & monitoring), almost any modern Android tablet or smartphone works."
+    },
+    {
+      id: "offline-sms",
+      chip: "Offline SMS alerts?",
+      keys: ["sms", "offline", "internet", "cloud", "sim", "alert", "alarm", "signal", "gsm", "network"],
+      answer: "Flip works 100% offline with zero cloud servers. When a hotspot crosses your set threshold, the CAT S62 Pro sends a direct GSM SMS alert using its SIM card—no Wi-Fi or mobile data required. Built-in cooldown prevents SMS spam."
+    },
+    {
+      id: "battery-sleep",
+      chip: "Battery & Deep Sleep?",
+      keys: ["battery", "sleep", "eco", "power", "hours", "charge", "wakeup", "interval", "drain"],
+      answer: "Instead of running the thermal sensor nonstop, Flip uses periodic Deep-Sleep (ECO) duty-cycling: you set the scan interval (e.g., 1m, 5m, 15m), the sensor wakes briefly to check the locked hotspot, and goes right back to sleep to maximize unattended runtime."
+    },
+    {
+      id: "pricing-license",
+      chip: "Pricing & Trial?",
+      keys: ["price", "cost", "buy", "pay", "license", "free", "trial", "subscription", "apk", "download", "19"],
+      answer: "Flip is a one-time $19 lifetime purchase—zero monthly subscriptions and zero cloud lock-in. A free trial APK is available so you can test it on your CAT S62 Pro and Android tablet first."
+    }
+  ];
+
+  const toggleBtn = document.getElementById("flip-bot-toggle");
+  const box = document.getElementById("flip-bot-box");
+  const closeBtn = document.getElementById("flip-bot-close");
+  const msgs = document.getElementById("flip-bot-messages");
+  const chips = document.getElementById("flip-bot-chips");
+  const form = document.getElementById("flip-bot-form");
+  const input = document.getElementById("flip-bot-input");
+
+  function trackBot(slug, title) {
+    if (window.goatcounter && window.goatcounter.count) {
+      window.goatcounter.count({ path: "bot/" + slug, title: "Bot: " + title, event: true });
+    }
+  }
+
+  function addMsg(text, who) {
+    const div = document.createElement("div");
+    div.className = "fb-msg " + (who === "user" ? "fb-user" : "fb-bot");
+    div.textContent = text;
+    msgs.appendChild(div);
+    msgs.scrollTop = msgs.scrollHeight;
+  }
+
+  function answerQuery(text, presetItem) {
+    addMsg(text, "user");
+    let match = presetItem || null;
+    if (!match) {
+      const q = text.toLowerCase();
+      let bestScore = 0;
+      KB.forEach(item => {
+        const score = item.keys.reduce((acc, k) => acc + (q.includes(k) ? 1 : 0), 0);
+        if (score > bestScore) { bestScore = score; match = item; }
+      });
+    }
+    if (match) {
+      addMsg(match.answer, "bot");
+      trackBot("topic-" + match.id, match.chip);
+    } else {
+      addMsg("I can answer questions about Android tablet receiver mode, CAT S62 Pro support, offline SMS alerts, deep-sleep battery life, and licensing. Pick a topic below or use the Trial / Early Access button to contact the developer.", "bot");
+      const clean = text.toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 32) || "unknown";
+      trackBot("unmatched-" + clean, "Unmatched: " + text.slice(0, 40));
+    }
+  }
+
+  addMsg("Hi! Ask me anything about Flip—including CAT S62 Pro setup, Android tablet receiver mode, offline SMS alerts, or battery life.", "bot");
+
+  KB.forEach(item => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "fb-chip";
+    btn.textContent = item.chip;
+    btn.addEventListener("click", () => answerQuery(item.chip, item));
+    chips.appendChild(btn);
+  });
+
+  toggleBtn.addEventListener("click", () => {
+    const opening = box.style.display !== "flex";
+    box.style.display = opening ? "flex" : "none";
+    if (opening) trackBot("open", "Opened Help Bot");
+  });
+
+  closeBtn.addEventListener("click", () => { box.style.display = "none"; });
+
+  form.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const val = input.value.trim();
+    if (!val) return;
+    input.value = "";
+    answerQuery(val, null);
+  });
+})();
+</script>
+
 </body>
 </html>
